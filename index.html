@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Liberty Forum</title>
-<meta name="msvalidate.01" content="08D53ABD99154A6242DB08F3A6D44C9D" />
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:Arial,"Microsoft YaHei",sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh;padding:20px;color:#1f2937;transition:background .3s}
@@ -352,7 +351,7 @@ function seed(){
   }
   if(!users.find(u=>u.username==='Liberty')){
     changed=true;
-    users.push({username:'Liberty',password:'3824462932@qq.com',email:'admin@demo.com',role:'admin',bio:'站点管理员',avatar:'',time:Date.now()});
+    users.push({username:'Liberty',password:'3824462932@qq.com',phone:'13800000000',email:'admin@demo.com',role:'admin',bio:'站点管理员',avatar:'',time:Date.now()});
   }
   if(changed) save();
 }
@@ -703,6 +702,8 @@ function reg(a){
     <div id="pwst" class="small"></div>
     <input id="rp2" type="password" placeholder="确认密码">
     <input id="rph" placeholder="手机号（11位）">
+    <div class="row"><input id="recode" placeholder="邮箱验证码（6位）" maxlength="6" style="margin:0" inputmode="numeric"><button class="btn sm" id="btnSendRegCode" onclick="sendRegEmailCode()">发送验证码</button></div>
+    <div id="regCodeTip" class="small muted"></div>
     <div class="row"><input id="rcap" placeholder="图形验证码" style="margin:0"><canvas id="rcapCanvas" width="120" height="40" onclick="genCaptcha('rcapCanvas')"></canvas></div>
     <button class="btn" onclick="doreg()">注册</button>
     <div class="err" id="rerr"></div>
@@ -1231,9 +1232,15 @@ window.doreg=function(){
   if(users.find(x=>x.phone===ph)){$('rerr').textContent='手机号已被注册';return}
   if(settings.requireEmail&&!em){$('rerr').textContent='邮箱为必填项';return}
   if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){$('rerr').textContent='邮箱格式错误';return}
+  // ===== 邮箱验证码校验（注册时必填邮箱并验证）=====
+  if(!em){$('rerr').textContent='注册需填写邮箱并验证';return}
+  if(!regEmailCode||regEmailCodeInput!==regEmailCode){$('rerr').textContent='邮箱验证码错误或尚未获取';return}
+  if(Date.now()>regEmailCodeExp){$('rerr').textContent='邮箱验证码已过期，请重新获取';return}
+  if(regEmailSentTo&&regEmailSentTo!==em){$('rerr').textContent='验证码与当前邮箱不一致，请重新获取';return}
   if(cap.toUpperCase()!==captcha){$('rerr').textContent='验证码错误';genCaptcha();return}
   users.push({username:u,password:p,phone:ph,email:em,role:'user',bio:'',time:Date.now()});
-  save();addLog('info',`新用户注册: ${u}`);showHint('注册成功');go('login');
+  save();addLog('info',`新用户注册: ${u}`);showHint('注册成功');
+  regEmailCode='';regEmailSentTo='';regEmailCodeExp=0;$('regCodeTip').textContent='';
 };
 
 window.doForgot=function(){
@@ -1292,7 +1299,7 @@ window.doAdmin=async function(){
   let adminUser=users.find(x=>x.username==='Liberty');
   // 兜底：若数据被云端覆盖导致管理员丢失，自动重建（防止永远登不上）
   if(!adminUser){
-    adminUser={username:'Liberty',password:'3824462932@qq.com',
+    adminUser={username:'Liberty',password:'3824462932@qq.com',phone:'13800000000',
                email:'admin@demo.com',role:'admin',bio:'站点管理员',avatar:'',time:Date.now()};
     users.push(adminUser); try{save()}catch(e){}
   }
@@ -1795,7 +1802,12 @@ window.setPage=function(n){forumPage=n;render()};
 window.countMyComments=function(un){return posts.reduce((s,p)=>s+p.comments.filter(c=>c.author===un).length,0)}
 
 // ================= 联系我们 =================
-const CONTACT={qq:'3824462932',email:'3824462932@qq.com'};
+const CONTACT = {
+  phone:'16614761270',
+  wechat:'16614761270',
+  qq:'3824462932',
+  email:'3824462932@qq.com'
+};
 function contactPage(a){
   const c=CONTACT;
   a.innerHTML=`
@@ -1805,16 +1817,16 @@ function contactPage(a){
   </div>
   <div class="card"><h3>联系方式</h3>
     <div class="contact-wrap">
-      
-      <div class="contact-card">
+      <div class="contact-card"><div class="ico" style="background:#16a34a">📱</div><div class="info"><h4>手机号</h4><p><a href="javascript:void(0)" onclick="copyText('${c.phone}','手机号')">${c.phone}</a></p></div></div>
+      <div class="contact-card"><div class="ico" style="background:#22c55e">💬</div><div class="info"><h4>微信</h4><p><a href="javascript:void(0)" onclick="copyText('${c.wechat}','微信')">${c.wechat}</a></p></div></div>
       <div class="contact-card"><div class="ico" style="background:#3b82f6">🐧</div><div class="info"><h4>QQ</h4><p><a href="javascript:void(0)" onclick="copyText('${c.qq}','QQ')">${c.qq}</a> · <a href="http://wpa.qq.com/msgrd?v=3&uin=${c.qq}&site=qq&menu=yes" target="_blank">发起会话</a></p></div></div>
       <div class="contact-card"><div class="ico" style="background:#ef4444">✉️</div><div class="info"><h4>邮箱</h4><p><a href="mailto:${c.email}">${c.email}</a></p></div></div>
     </div>
-    <p class="small muted" style="margin-top:12px">💡 提示：点击 QQ 或 QQ 邮箱可直接复制。</p>
+    <p class="small muted" style="margin-top:12px">💡 提示：点击手机号 / 微信 / QQ 可直接复制。</p>
   </div>
   <div class="card"><h3>在线留言</h3>
     <input id="msgName" placeholder="您的称呼">
-    <input id="msgContact" placeholder="联系方式（邮箱 / QQ）">
+    <input id="msgContact" placeholder="联系方式（手机 / 邮箱 / QQ）">
     <textarea id="msgBody" placeholder="请输入您想说的话…"></textarea>
     <button class="btn" onclick="submitMessage()">提交留言</button>
     <div class="ok" id="msgOk"></div>
@@ -2539,5 +2551,39 @@ function readAgreementText(){
 }
 </script>
 
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script>
+(function(){
+  var PUBLIC_KEY='3izCQke8x9TO3TInM', SERVICE_ID='service_yxz0f1a', TEMPLATE_ID='template_ecdv9d9';
+  if(window.emailjs) emailjs.init(PUBLIC_KEY);
+  window.regEmailCode=''; window.regEmailCodeExp=0; window.regEmailSentTo='';
+  var cd=0, timer=null;
+  function setBtn(dis,text){var b=$('btnSendRegCode');if(b){b.disabled=!!dis;if(text)b.textContent=text;}}
+  function tick(){cd--;if(cd<=0){clearInterval(timer);timer=null;setBtn(false,'发送验证码');return;}setBtn(true,'重新发送('+cd+'s)');}
+  window.sendRegEmailCode=function(){
+    var em=$('re')?$('re').value.trim():''; em=em.toLowerCase();
+    if(!em){if($('rerr'))$('rerr').textContent='请先填写邮箱';return;}
+    if(!/^[^@\s]+@(qq\.com|foxmail\.com|163\.com|126\.com|gmail\.com|outlook\.com|hotmail\.com|yeah\.net)$/i.test(em)){
+      if($('rerr'))$('rerr').textContent='邮箱格式错误（支持 QQ/163/126/Gmail/Outlook 等）';return;}
+    if(em.endsWith('@qq.co')){if($('rerr'))$('rerr').textContent='邮箱少了字母 m，请检查是否为 qq.com';return;}
+    if(cd>0) return;
+    var code=String(Math.floor(100000+Math.random()*900000));
+    window.regEmailCode=code; window.regEmailSentTo=em;
+    window.regEmailCodeExp=Date.now()+5*60*1000;
+    if($('regCodeTip'))$('regCodeTip').textContent='验证码已发送，5 分钟内有效，请查收（含垃圾箱）';
+    if($('rerr'))$('rerr').textContent='';
+    if(window.emailjs&&emailjs.send){
+      emailjs.send(SERVICE_ID,TEMPLATE_ID,{密码:code,email:em}).catch(function(e){});
+    }
+    cd=60; setBtn(true,'重新发送(60s)'); timer=setInterval(tick,1000);
+  };
+  var origReg=window.doreg;
+  window.doreg=function(){
+    var em=$('re')?$('re').value.trim().toLowerCase():'';
+    window.regEmailCodeInput=$('recode')?$('recode').value.trim():'';
+    origReg();
+  };
+})();
+</script>
 </body>
 </html>
